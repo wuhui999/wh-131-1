@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
-import { Plus, Trash2, AlertTriangle, Clock } from 'lucide-react';
+import { Plus, Trash2, AlertTriangle, Clock, GripVertical } from 'lucide-react';
 import { useProjectStore } from '@/store/useProjectStore';
 import { findOverlappingSegments, formatTime, getTotalDuration } from '@/utils/timeline';
 import { cn } from '@/lib/utils';
@@ -12,6 +12,7 @@ export default function Timeline() {
   const addSegment = useProjectStore((s) => s.addSegment);
   const deleteSegment = useProjectStore((s) => s.deleteSegment);
   const updateSegment = useProjectStore((s) => s.updateSegment);
+  const reorderSegments = useProjectStore((s) => s.reorderSegments);
 
   const projectSegments = useMemo(
     () =>
@@ -27,6 +28,55 @@ export default function Timeline() {
   );
   const totalDuration = getTotalDuration(projectSegments);
   const hasOverlap = overlappingIds.length > 0;
+
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
+  const dragNodeRef = useRef<HTMLDivElement | null>(null);
+
+  const handleDragStart = useCallback((e: React.DragEvent<HTMLDivElement>, index: number) => {
+    dragNodeRef.current = e.currentTarget;
+    setDragIndex(index);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(index));
+    requestAnimationFrame(() => {
+      if (dragNodeRef.current) {
+        dragNodeRef.current.style.opacity = '0.4';
+      }
+    });
+  }, []);
+
+  const handleDragEnd = useCallback(() => {
+    if (dragNodeRef.current) {
+      dragNodeRef.current.style.opacity = '1';
+    }
+    dragNodeRef.current = null;
+
+    if (dragIndex !== null && overIndex !== null && dragIndex !== overIndex && projectId) {
+      const reordered = [...projectSegments];
+      const [moved] = reordered.splice(dragIndex, 1);
+      reordered.splice(overIndex, 0, moved);
+      reorderSegments(projectId, reordered.map((s) => s.id));
+    }
+
+    setDragIndex(null);
+    setOverIndex(null);
+  }, [dragIndex, overIndex, projectId, projectSegments, reorderSegments]);
+
+  const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>, index: number) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (overIndex !== index) {
+      setOverIndex(index);
+    }
+  }, [overIndex]);
+
+  const handleDragLeave = useCallback(() => {
+    setOverIndex(null);
+  }, []);
+
+  const handleDrop = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+  }, []);
 
   return (
     <div className="min-h-screen bg-parchment pb-12">
@@ -60,21 +110,34 @@ export default function Timeline() {
             {projectSegments.map((segment, index) => {
               const isOverlapping = overlappingIds.includes(segment.id);
               const isLast = index === projectSegments.length - 1;
+              const isDragging = dragIndex === index;
+              const isDragOver = overIndex === index && dragIndex !== index;
 
               return (
                 <div key={segment.id} className="relative mb-6">
                   <div className={cn('timeline-dot', isLast && 'bg-sandalwood')} style={{ top: '24px' }} />
 
                   <div
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, index)}
+                    onDragEnd={handleDragEnd}
+                    onDragOver={(e) => handleDragOver(e, index)}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
                     className={cn(
-                      'card-base p-4',
-                      isOverlapping && 'animate-pulse-border border-vermilion'
+                      'card-base p-4 cursor-grab active:cursor-grabbing transition-all duration-150',
+                      isOverlapping && 'animate-pulse-border border-vermilion',
+                      isDragging && 'opacity-40 scale-[0.98]',
+                      isDragOver && 'border-t-2 border-t-vermilion shadow-md -translate-y-1'
                     )}
                   >
                     <div className="flex items-center justify-between mb-3">
-                      <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-ink text-parchment-light text-xs font-bold">
-                        {segment.order + 1}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <GripVertical className="w-4 h-4 text-sandalwood/30" />
+                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-ink text-parchment-light text-xs font-bold">
+                          {segment.order + 1}
+                        </span>
+                      </div>
                       <button
                         onClick={() => deleteSegment(segment.id)}
                         className="btn-ghost p-1.5 text-sandalwood/60 hover:text-vermilion"

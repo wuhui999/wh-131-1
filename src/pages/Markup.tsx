@@ -29,7 +29,12 @@ export default function Markup() {
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          {projectSegments.map((segment) => (
+          {projectSegments.map((segment) => {
+            const segmentDuration = Math.max(segment.endTime - segment.startTime, 0);
+            const maxPause = Math.min(10, segmentDuration);
+            const pauseExceeds = segment.pauseDuration > maxPause && segmentDuration > 0;
+
+            return (
             <div key={segment.id} className="card-base p-5">
               <div className="flex items-start gap-4">
                 <div className="flex-shrink-0 w-9 h-9 rounded-full bg-ink text-parchment-light flex items-center justify-center text-sm font-bold">
@@ -70,14 +75,19 @@ export default function Markup() {
                     <div className="flex items-center gap-1.5 mb-2">
                       <Pause size={14} className="text-vermilion" />
                       <span className="text-xs font-medium text-ink">停顿</span>
+                      {pauseExceeds && (
+                        <span className="text-[10px] text-vermilion font-medium ml-1">
+                          不能超过片段时长 {maxPause.toFixed(1)}s
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-3">
                       <input
                         type="range"
                         min={0}
-                        max={10}
+                        max={maxPause}
                         step={0.5}
-                        value={segment.pauseDuration}
+                        value={Math.min(segment.pauseDuration, maxPause)}
                         onChange={(e) =>
                           updateSegment(segment.id, {
                             pauseDuration: parseFloat(e.target.value),
@@ -85,27 +95,38 @@ export default function Markup() {
                         }
                         className="flex-1 h-1.5 rounded-full appearance-none cursor-pointer accent-vermilion"
                         style={{
-                          background: `linear-gradient(to right, #c0392b ${(segment.pauseDuration / 10) * 100}%, #5c3d2e33 ${(segment.pauseDuration / 10) * 100}%)`,
+                          background: `linear-gradient(to right, #c0392b ${maxPause > 0 ? (Math.min(segment.pauseDuration, maxPause) / maxPause) * 100 : 0}%, #5c3d2e33 ${maxPause > 0 ? (Math.min(segment.pauseDuration, maxPause) / maxPause) * 100 : 0}%)`,
                         }}
                       />
                       <div className="flex items-center gap-1">
                         <input
                           type="number"
                           min={0}
-                          max={10}
+                          max={maxPause}
                           step={0.5}
                           value={segment.pauseDuration}
                           onChange={(e) => {
                             const val = parseFloat(e.target.value);
-                            if (!isNaN(val) && val >= 0 && val <= 10) {
+                            if (!isNaN(val) && val >= 0 && val <= maxPause) {
                               updateSegment(segment.id, { pauseDuration: val });
                             }
                           }}
-                          className="input-base w-14 text-center text-xs px-1 py-1"
+                          onBlur={() => {
+                            if (segment.pauseDuration > maxPause) {
+                              updateSegment(segment.id, { pauseDuration: maxPause });
+                            }
+                          }}
+                          className={cn(
+                            'input-base w-14 text-center text-xs px-1 py-1',
+                            pauseExceeds && 'border-vermilion/50 focus:border-vermilion focus:ring-vermilion/30'
+                          )}
                         />
                         <span className="text-xs text-sandalwood">秒</span>
                       </div>
                     </div>
+                    <p className="text-[10px] text-sandalwood/40 mt-1">
+                      片段时长：{segmentDuration.toFixed(1)}s
+                    </p>
                   </div>
 
                   <div className="mb-3">
@@ -149,7 +170,8 @@ export default function Markup() {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
